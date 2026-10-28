@@ -3,3 +3,5 @@ build/
 *.log
 *.tmp
 claude.md
+.vscode/
+.vs/
