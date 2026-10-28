@@ -1,0 +1,12 @@
+cmake_minimum_required(VERSION 3.10)
+project(lyd CXX)
+
+# Find PortAudio på computeren
+find_package(PkgConfig REQUIRED)
+pkg_check_modules(PORTAUDIO REQUIRED portaudio-2.0)
+
+# Lav programmet "tone" ud af tone.cpp
+add_executable(tone tone.cpp)
+target_include_directories(tone PRIVATE ${PORTAUDIO_INCLUDE_DIRS})
+target_link_directories(tone PRIVATE ${PORTAUDIO_LIBRARY_DIRS})
+target_link_libraries(tone ${PORTAUDIO_LIBRARIES} m)
