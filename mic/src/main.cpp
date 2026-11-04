@@ -4,6 +4,7 @@
 #include "audio/AudioInput.h"
 #include "dsp/DtmfDetector.h"
 #include "dsp/Volume.h"
+#include "../../controls/decoder.h"
 
 int main()
 {
@@ -21,7 +22,8 @@ int main()
   std::vector<float> block;
   char lastKey = 0;    // tasten fundet i forrige blok
   char printedKey = 0; // den tast vi sidst har printet
-
+  decoder d;
+  std::vector<char> besked;
   while (mic.read(block))
   {
     char key = detectDtmf(block, sampleRate);
@@ -31,6 +33,25 @@ int main()
     {
       std::cout << "Tast: " << key << "  (volumen: " << volume(block) << ")" << std::endl;
       printedKey = key;
+      if (key == '*')
+      {
+        besked.clear();
+      }
+      besked.push_back(key);
+
+      if (key == '#')
+      {
+        if(d.valid(besked))
+        {
+          std::vector<int> code = d.decod(besked);
+          std::cout << "Commando: " << code[0] << "  Data: " << code[1] << std::endl;
+        }
+        else
+        {
+            std::cout << "Fejl i kontrolciffer" << std::endl;
+        }
+      }
+      
     }
 
     if (key == 0)
