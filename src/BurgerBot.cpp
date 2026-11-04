@@ -41,7 +41,7 @@ private:
     State state_ = IDLE;
     double dist = 0.0;
     double yaw_target_ = 0.0; // the turn direction we wwant
-    double turn_amount_ = -M_PI;  // right now it is set to 90 degrees counter clock wise (as that is positive)
+    double turn_amount_ = M_PI / 2;  // right now it is set to 90 degrees counter clock wise (as that is positive)
 
 
 
