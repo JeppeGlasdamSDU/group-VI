@@ -2,6 +2,7 @@
 #include <memory>
 #include <string>
 #include <cmath>
+#include <sstream>
 
 #include "rclcpp/rclcpp.hpp"
 #include "std_msgs/msg/string.hpp"
@@ -26,7 +27,7 @@ public:
 
         // subsriber that listens to odom from the drivers
         subscriber_ = this->create_subscription<nav_msgs::msg::Odometry>("/odom", 10, std::bind(&BurgerBot::odom_callback, this, std::placeholders::_1));
-
+        subscriber_dtmf_ = this->create_subscription<std_msgs::msg::String>("/dtmf", 10, std::bind(&BurgerBot::dtmf_callback, this, std::placeholders::_1));
     }
 
 private:
@@ -41,8 +42,8 @@ private:
     State state_ = IDLE;
     double dist = 0.0;
     double yaw_target_ = 0.0; // the turn direction we wwant
-    double turn_amount_ = -M_PI;  // right now it is set to 90 degrees counter clock wise (as that is positive)
-
+    double turn_amount_ = -M_PI / 2;  // right now it is set to 90 degrees counter clock wise (as that is positive)
+    double drive_target_ = 1.0;
 
 
     double normalize_angle(double angle)
@@ -60,6 +61,38 @@ private:
         have_odom_ = true;
 
     }
+
+    void dtmf_callback(const std_msgs::msg::String::ConstSharedPtr msg)
+    {
+        std::istringstream ss(msg->data);   // read the data
+        char cmd_type;
+        double value = 0.0;
+    
+        ss >> cmd_type;    // reads the first char: D, T eller S
+        ss >> value;       // reads the number which is how far to move or turn
+    
+        if (cmd_type == 'D')
+        {
+            drive_target_ = value;                  // meter
+            state_ = DRIVE;
+            entered_ = false;
+        }
+        else if (cmd_type == 'T')
+        {
+            turn_amount_ = value * M_PI / 180.0;    // converts the given degrees to radians
+            state_ = TURN;
+            entered_ = false;
+        }
+        else if (cmd_type == 'S')
+        {
+            state_ = STOP;
+            entered_ = false;
+        }
+        else
+        {
+            RCLCPP_WARN(this->get_logger(), "Unknown command: %s", msg->data.c_str());
+        }
+    }
     
 
     void control_loop()
@@ -74,7 +107,7 @@ private:
             {
                 if (have_odom_ == true) // Check if we have odom readings
                 {
-                    state_ = DRIVE; // if we do, set to drive state
+                    state_ = STOP; // if we do
                     entered_ = false; // Make sure we reset the entered_ variable so that we can enter the DRIVE state properly
                 }
             break;
@@ -89,15 +122,23 @@ private:
                     entered_ = true; // Set entered true, so that we don't reset the x_start_ and y_start_ positions again
                 }
                 dist = std::hypot(x_ - x_start_, y_ - y_start_); // Calculate the distance travelled in the plane (so straight ahead)
-                if (dist >= 0.5)
+                if (dist >= std::fabs(drive_target_))
                 {
-                    state_ = TURN;
+                    state_ = STOP;
                     entered_ = false; // we leave drive State, so we mark it false, to reset it
                 }
                 else
                 {
-                    cmd.twist.linear.x = 0.05; //the speed we drive with. So this just says drive forward
+                    if (drive_target_ > 0)
+                    {
+                        cmd.twist.linear.x = 0.05; //the speed we drive with. So this just says drive forward
+                    }
+                    else 
+                    {
+                        cmd.twist.linear.x = -0.05; // drive backwards
+                    }
                 }
+
             break;
             }
 
@@ -115,13 +156,13 @@ private:
                     entered_ = false;
                     }
                 else
-                    if (error > 0) // yaw target er mod venstre
+                    if (error > 0) // yaw target is left
                     {
-                        cmd.twist.angular.z = 0.3;    // drej mod venstre
+                        cmd.twist.angular.z = 0.3;    // turn left
                     }
-                    else // yaw target er mod højre
+                    else // yaw target is right
                     {
-                        cmd.twist.angular.z = -0.3;   // drej mod højre
+                        cmd.twist.angular.z = -0.3;   // turn right
                     }
             break;
             }
@@ -145,6 +186,7 @@ private:
     rclcpp::Publisher<geometry_msgs::msg::TwistStamped>::SharedPtr publisher_;
     rclcpp::TimerBase::SharedPtr timer_;
     rclcpp::Subscription<nav_msgs::msg::Odometry>::SharedPtr subscriber_;
+    rclcpp::Subscription<std_msgs::msg::String>::SharedPtr subscriber_dtmf_;
 
 };
 
