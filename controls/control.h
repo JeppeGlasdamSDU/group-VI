@@ -8,6 +8,7 @@
 #include "../mic/src/audio/AudioInput.h"
 #include "../mic/src/dsp/DtmfDetector.h"
 #include "../mic/src/dsp/Volume.h"
+#include "../speaker/Sine.h"
 #include <string>
 #include <iostream>
 /*
@@ -18,6 +19,7 @@ Tal systax
 class control
 {
 private:
+    speek s;
 
 public:
     control() {};
@@ -95,6 +97,14 @@ public:
         dtmf.push_back('#');
         return dtmf;
     }
+
+    void Calibatre()
+    {
+        std::vector<char> D = {'D','D','D','D','D','D','D','D','D','D','A','A','A','A','A'};
+        s.talk(D);
+    }
+
+
 };
 
 

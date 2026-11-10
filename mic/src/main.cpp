@@ -238,49 +238,50 @@ int main(int argc, char* argv[])
 
         if (key == 'D')
         {
+          reset = 0;
           calibringamp1 = {};
           calibringamp2 = {};
           state = "calibation";
         }
       }
     
-    // message state
-    else if (state == "message")
-    {
-      besked.push_back(key);
-      if (key == '#')
+      // message state
+      else if (state == "message")
       {
-        listenTOmessege();
-        state = "idle";
-      }
-    }
-
-    // calibation state
-    else if (state == "calibation")
-    {
-
-      if (key == 'A')
-      {
-        reset = reset + 1;
-      }
-      if (reset >= 2)
-      {
-        reset = 0;
-        if (calibringamp2.size() < 5)
+        besked.push_back(key);
+        if (key == '#')
         {
-          std::cout << "calibation failed";
+          listenTOmessege();
+          state = "idle";
         }
-        else
-        {
-          calibation();
-        }
-        state = "idle";
       }
-      if (key == 'D')
+
+      // calibation state
+      else if (state == "calibation")
       {
-        calibringamp2.push_back(r.rowAmp);
-        calibringamp1.push_back(r.colAmp);
-      }
+
+        if (key == 'A')
+        {
+          reset = reset + 1;
+        }
+        if (reset >= 2)
+        {
+          reset = 0;
+          if (calibringamp2.size() < 5)
+          {
+            std::cout << "calibation failed";
+          }
+          else
+          {
+            calibation();
+          }
+          state = "idle";
+        }
+        if (key == 'D')
+        {
+          calibringamp2.push_back(r.rowAmp);
+          calibringamp1.push_back(r.colAmp);
+        }
     }
     }
 

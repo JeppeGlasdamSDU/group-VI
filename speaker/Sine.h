@@ -42,7 +42,6 @@
 #include <math.h>
 #include <vector>
 #include "portaudio.h"
-#include "../controls/control.h"
 
 #define NUM_SECONDS   (5)
 #define SAMPLE_RATE   (48000)
@@ -175,6 +174,10 @@ public:
             if(commands[i] == '0'){dtmfplayer(941,1336);}
             if(commands[i] == '*'){dtmfplayer(941,1209);}
             if(commands[i] == '#'){dtmfplayer(941,1477 );}
+            if(commands[i] == 'A'){dtmfplayer(697,1633);}
+            if(commands[i] == 'B'){dtmfplayer(770,1633);}
+            if(commands[i] == 'C'){dtmfplayer(852,1633);}
+            if(commands[i] == 'D'){dtmfplayer(941,1633);}
         }
 
         return true;

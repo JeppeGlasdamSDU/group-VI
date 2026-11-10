@@ -15,8 +15,8 @@ int main()
     control c;
     
    // c.package("11", "1592058");
-    s.talk( c.package("11", "159205897"));
-    s.talk( c.package("01", "123456789"));
-
+    //s.talk( c.package("11", "159205897"));
+    //s.talk( c.package("01", "123456789"));
+    c.Calibatre();
     return 0;
 }
