@@ -15,6 +15,8 @@ add_executable(mic
     src/dsp/Goertzel.cpp
     src/dsp/DtmfDetector.cpp
     src/dsp/Volume.cpp
+    src/io/WavFile.cpp
+    src/io/DataLogger.cpp
 )
 
 # Lets main.cpp write #include "audio/AudioInput.h"
