@@ -3,6 +3,7 @@
 #include <string>
 #include <cmath>
 #include <sstream>
+#include <deque>
 
 #include "rclcpp/rclcpp.hpp"
 #include "std_msgs/msg/string.hpp"
@@ -37,26 +38,41 @@ private:
     double y_start_ = 0.0;
     double yaw_ = 0.0;
     bool have_odom_ = false;
+
+    // Variables for state machine
     bool entered_ = false;
     enum State {IDLE, DRIVE, TURN, STOP};
     State state_ = IDLE;
     double dist = 0.0;
     double yaw_target_ = 0.0; // the turn direction we wwant
-    double turn_amount_ = M_PI / 2;  // right now it is set to 90 degrees counter clock wise (as that is positive)
+    double turn_amount_ = -M_PI / 2;  // right now it is set to 90 degrees 
+    double drive_target_ = 1.0;
+
+    // Variables to integrate dtmf tones
+
+    struct Command {
+        int state_cmd;
+        int amount_cmd;
+    };
+    std::deque<Command> command_queue_; // We use deque, because it has certain features vector doesn't such as pop_front which makes it easier to keep track of commands that have already been executed
+    Command current_command_;
+    bool listening_ = false; // Tjekker om robotten lytter
+    std::string command_buffer_ = ""; // We use a buffer because we get ALL the commands at once
+    bool run_ = false;
 
 
 
     double normalize_angle(double angle)
     {
-        return std::atan2(std::sin(angle), std::cos(angle));
+        return std::atan2(std::sin(angle), std::cos(angle)); // Is needed because once the robot moves past 180 degrees, the angle will be negative, so we need to normalize it to be between -pi and pi
     }
 
     void odom_callback(const nav_msgs::msg::Odometry::ConstSharedPtr msg)
     {
-        x_ = msg->pose.pose.position.x;
-        y_ = msg->pose.pose.position.y;
+        x_ = msg->pose.pose.position.x; // Get x-position as defined in the odometry message
+        y_ = msg->pose.pose.position.y; // Get y-position as defined in the odometry message
 
-        yaw_ = tf2::getYaw(msg->pose.pose.orientation);
+        yaw_ = tf2::getYaw(msg->pose.pose.orientation); 
 
         have_odom_ = true;
 
@@ -64,34 +80,136 @@ private:
 
     void dtmf_callback(const std_msgs::msg::String::ConstSharedPtr msg)
     {
-        std::istringstream ss(msg->data);   // read the data
-        char cmd_type;
-        double value = 0.0;
-    
-        ss >> cmd_type;    // reads the first char: D, T eller S
-        ss >> value;       // reads the number which is how far to move or turn
-    
-        if (cmd_type == 'D')
+        if (msg->data.empty())
         {
-            drive_target_ = value;                  // meter
-            state_ = DRIVE;
-            entered_ = false;
+            return; // If there is no data sent, we do nothing
         }
-        else if (cmd_type == 'T')
+        char c = msg->data[0]; // We want to check the first char to see if it is *, meaning we want to listen
+
+        if (c == '*')
         {
-            turn_amount_ = value * M_PI / 180.0;    // converts the given degrees to radians
-            state_ = TURN;
-            entered_ = false;
+            listening_ = true; // We are now listening for commands
+            command_buffer_.clear(); // Reset the buffer
+            RCLCPP_INFO(this->get_logger(), "Listening for commands.");
+            return;
         }
-        else if (cmd_type == 'S')
+
+
+
+        else if (c == '#' && listening_)
         {
-            state_ = STOP;
-            entered_ = false;
+            listening_ = false; // We stop listening for commands because # is the last char
+            RCLCPP_INFO(this->get_logger(), "Stopped listening for commands.");
+                       
+
+            if (command_buffer_.empty())
+                {
+                    RCLCPP_WARN(this->get_logger(), "Empty command.");
+                    return;
+                }
+            int state_cmd = command_buffer_[0] - '0'; // Convert char to int and ensure the first number is always tee state
+            int amount_cmd = 0;
+            if (command_buffer_.size() > 1) // Check if there is an amount after the state command
+               {
+                try
+                {
+                amount_cmd = std::stoi(command_buffer_.substr(1)); // Everything after the first char is going to be amount
+                }
+                catch (const std::exception&)
+                {
+                    RCLCPP_WARN(this->get_logger(), "Invalid amount command.");
+                    return;
+                }
+            }
+
+
+            if (state_cmd == 0)
+            {
+                state_ = IDLE; // We set the state to idle, so that we can stop the robot
+                entered_ = false;
+                run_ = false; // We set run_ to false, so that we stop executing commands
+                command_queue_.clear(); // Clear the command queue because we want to stop all commands
+                listening_ = false; // So we can go back to listening if we want to
+        
+               
+
+            }
+            else if (state_cmd == 9)
+            {
+                run_ = true; // We set run_ to true, so that we can start executing commands
+            }
+
+
+            else if (state_cmd == 1 || state_cmd == 2 || state_cmd == 3)
+            {
+                if (state_cmd == 1) // Drive straight. There is no reverse for this right now
+                {
+                    if (amount_cmd > 1000)
+                    {
+                        RCLCPP_WARN(this->get_logger(), "Drive command out of range. Must be between less than 1000.");
+                    }
+                    else 
+                    {
+                        Command new_cmd;
+                        new_cmd.state_cmd = state_cmd;
+                        new_cmd.amount_cmd = amount_cmd;
+                        command_queue_.push_back(new_cmd); // Add new cmd to queue
+                        RCLCPP_INFO(this->get_logger(), "Command added to queue: state=%d, amount=%d", state_cmd, amount_cmd);
+                    }
+                   
+                }
+                else if (state_cmd == 2) // Turn left
+                {
+                    if (amount_cmd > 360 || amount_cmd < 0)
+                    {
+                        RCLCPP_WARN(this->get_logger(), "Turn command out of range. Must be between 0 and 360.");
+                    }
+                    else
+                    {
+                        Command new_cmd;
+                        new_cmd.state_cmd = state_cmd;
+                        new_cmd.amount_cmd = amount_cmd;
+                        command_queue_.push_back(new_cmd); // Add new cmd to queue
+                        RCLCPP_INFO(this->get_logger(), "Command added to queue: state=%d, amount=%d", state_cmd, new_cmd.amount_cmd);
+                    }
+                }
+                else if (state_cmd == 3) // Turn right
+                {
+                    if (amount_cmd > 360 || amount_cmd < 0)
+                    {
+                        RCLCPP_WARN(this->get_logger(), "Turn command out of range. Must be between 0 and 360.");
+                    }
+                    else
+                    {
+                        Command new_cmd;
+                        new_cmd.state_cmd = state_cmd;
+                        new_cmd.amount_cmd = -amount_cmd;
+                        command_queue_.push_back(new_cmd); // Add new cmd to queue
+                        RCLCPP_INFO(this->get_logger(), "Command added to queue: state=%d, amount=%d", state_cmd, new_cmd.amount_cmd);
+                    }
+                }
+                
+
+            }
+            else
+                {
+                   RCLCPP_WARN(this->get_logger(), "Invalid command. State must be 0, 1, 2, 3 or 9.");
+                }
+
+            command_buffer_.clear(); // Clear the buffer after processing the command
         }
-        else
+        else if (listening_)
         {
-            RCLCPP_WARN(this->get_logger(), "Unknown command: %s", msg->data.c_str());
+            if (c >= '0' && c <= '9') // So we don't get a random letter or symbol, we only want to accept digits
+            {
+                command_buffer_ += c; // Add the char to the buffer
+            }
+            else
+            {
+                RCLCPP_WARN(this->get_logger(), "Invalid character received while listening. Only digits are allowed.");
+            }
         }
+
     }
     
 
@@ -105,10 +223,27 @@ private:
         {
             case IDLE:
             {
-                if (have_odom_ == true) // Check if we have odom readings
+                if (have_odom_ == true && run_ == true && !command_queue_.empty()) // Check if we have odom readings
                 {
-                    state_ = STOP; // if we do
-                    entered_ = false; // Make sure we reset the entered_ variable so that we can enter the DRIVE state properly
+                    current_command_ = command_queue_.front(); // Get the first command in the queue
+                    command_queue_.pop_front(); // Remove the command from the queue
+
+                    if (current_command_.state_cmd == 1) // Drive straight
+                    {
+                        drive_target_ = current_command_.amount_cmd / 100.0; // Convert cm to meters
+                        state_ = DRIVE;
+                    }
+                    else if (current_command_.state_cmd == 2 || current_command_.state_cmd == 3) // Turn left or right
+                    {
+                        turn_amount_ = current_command_.amount_cmd * M_PI / 180.0; // Convert degrees to radians
+                        state_ = TURN;
+                    }
+                    entered_ = false; // Reset entered_ for the new state
+                }
+                else if (command_queue_.empty())
+                {
+                    run_ = false; // We set run_ to false, so that we stop executing commands
+                    RCLCPP_INFO_THROTTLE(this->get_logger(), *this->get_clock(), 1000, "Command queue is empty. Waiting for commands.");
                 }
             break;
             }
@@ -122,20 +257,35 @@ private:
                     entered_ = true; // Set entered true, so that we don't reset the x_start_ and y_start_ positions again
                 }
                 dist = std::hypot(x_ - x_start_, y_ - y_start_); // Calculate the distance travelled in the plane (so straight ahead)
+                double remaining = std::fabs(drive_target_) - dist;
                 if (dist >= std::fabs(drive_target_))
                 {
-                    state_ = STOP;
+                    state_ = IDLE;
                     entered_ = false; // we leave drive State, so we mark it false, to reset it
                 }
                 else
                 {
                     if (drive_target_ > 0)
                     {
-                        cmd.twist.linear.x = 0.05; //the speed we drive with. So this just says drive forward
+                        if (remaining <= 0.05)
+                        {
+                            cmd.twist.linear.x = 0.02; // Slow down before stopping
+                        }
+                        else 
+                        {
+                            cmd.twist.linear.x = 0.05; //the speed we drive with. So this just says drive forward
+                        }
                     }
                     else 
                     {
-                        cmd.twist.linear.x = -0.05; // drive backwards
+                        if (remaining <= 0.05)
+                        {
+                            cmd.twist.linear.x = -0.02; // Slow down before stopping
+                        }
+                        else 
+                        {
+                            cmd.twist.linear.x = -0.05; // drive backwards
+                        }
                     }
                 }
 
@@ -150,20 +300,37 @@ private:
                     entered_ = true;
                     }
                 double error = normalize_angle(yaw_target_ - yaw_); // We need to calculate the error between the yaw target and the actual yaw to know when to stop turning
-                if (std::fabs(error) < 0.03) // We take the abs value of the error, cause it can be negative. When we are less than 0.03 radians from the target, we stop turning. If value is positive, it is left, if negative, right
+                if (std::fabs(error) < 0.02) // We take the abs value of the error, cause it can be negative. When we are less than 0.03 radians from the target, we stop turning. If value is positive, it is left, if negative, right
                     {
-                    state_ = STOP;
+                    state_ = IDLE;
                     entered_ = false;
                     }
                 else
+                {
                     if (error > 0) // yaw target is left
                     {
-                        cmd.twist.angular.z = 0.3;    // turn left
+                        if (error > 0 && std::fabs(error) < 0.3)
+                        {
+                            cmd.twist.angular.z = 0.1; // slow down before turning
+                        }
+                        else 
+                        {
+                            cmd.twist.angular.z = 0.3; // turn left
+                        }
+                       
                     }
                     else // yaw target is right
                     {
-                        cmd.twist.angular.z = -0.3;   // turn right
+                        if (error < 0 && std::fabs(error) < 0.3)
+                        {
+                            cmd.twist.angular.z = -0.1; // slow down before turning
+                        }
+                        else 
+                        {
+                            cmd.twist.angular.z = -0.3; // turn right
+                        }
                     }
+                }
             break;
             }
             case STOP:
