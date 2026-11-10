@@ -11,11 +11,12 @@ const char keys[4][4] = {
     {'*', '0', '#', 'D'}};
 
 // Justér disse, hvis detektionen er for følsom eller ikke følsom nok
-const float minAmplitude = 0.01f; // tonen skal mindst være så kraftig
+
 const float minRatio = 2.0f;      // vinderen skal være så mange gange stærkere end de andre
 
+
 // Finder index (0-3) på den stærkeste frekvens. Returnerer -1, hvis ingen er tydelig nok.
-static int strongest(const float amplitudes[4])
+static int strongest(const float amplitudes[4], float maxAmplitude, float minAmplitude)
 {
   // finder den den frekvens med størst amplitude
   int best = 0;
@@ -32,6 +33,11 @@ static int strongest(const float amplitudes[4])
   {
     return -1;
   }
+  // for høj
+  if (amplitudes[best] > maxAmplitude)
+  {
+    return -1;
+  }
 
   // sørger for at den stærkeste tone er af en hvis størrelse for at kunne sortere det fra støj
   for (int i = 0; i < 4; i++)
@@ -45,23 +51,22 @@ static int strongest(const float amplitudes[4])
   return best;
 }
 
-char detectDtmf(const std::vector<float> &block, float sampleRate)
+DtmfResult detectDtmf(const std::vector<float> &block, float sampleRate, float maxAmplitude, float minAmplitude)
 {
   float rowAmps[4];
   float colAmps[4];
-  // goertzel finder amplituden for hver frekvens
   for (int i = 0; i < 4; i++)
   {
     rowAmps[i] = goertzel(block, rowFreqs[i], sampleRate);
     colAmps[i] = goertzel(block, colFreqs[i], sampleRate);
   }
 
-  int row = strongest(rowAmps);
-  int col = strongest(colAmps);
+  int row = strongest(rowAmps, maxAmplitude, minAmplitude);
+  int col = strongest(colAmps, maxAmplitude, minAmplitude);
   if (row < 0 || col < 0)
   {
-    return 0;
+    return {};   // key = 0, amplituder = 0
   }
 
-  return keys[row][col];
+  return {keys[row][col], rowAmps[row], colAmps[col]};
 }
