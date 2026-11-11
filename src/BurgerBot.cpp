@@ -59,7 +59,7 @@ private:
     bool listening_ = false; // Tjekker om robotten lytter
     std::string command_buffer_ = ""; // We use a buffer because we get ALL the commands at once
     bool run_ = false;
-
+    double yaw_straight_ = 0.0;
 
 
     double normalize_angle(double angle)
@@ -255,9 +255,15 @@ private:
                     x_start_ = x_; // Reset the x_ position
                     y_start_ = y_; // reset the y_ position
                     entered_ = true; // Set entered true, so that we don't reset the x_start_ and y_start_ positions again
+                    yaw_straight_ = yaw_; // Store the current yaw as the straight direction
                 }
                 dist = std::hypot(x_ - x_start_, y_ - y_start_); // Calculate the distance travelled in the plane (so straight ahead)
                 double remaining = std::fabs(drive_target_) - dist;
+                double k = 1.0; // Proportionality constant
+                double straight_error = normalize_angle(yaw_straight_ - yaw_);
+                double correction = k * straight_error;
+
+
                 if (dist >= std::fabs(drive_target_))
                 {
                     state_ = IDLE;
@@ -270,10 +276,12 @@ private:
                         if (remaining <= 0.05)
                         {
                             cmd.twist.linear.x = 0.02; // Slow down before stopping
+                            cmd.twist.angular.z = correction;
                         }
                         else 
                         {
                             cmd.twist.linear.x = 0.05; //the speed we drive with. So this just says drive forward
+                            cmd.twist.angular.z = correction;
                         }
                     }
                     else 
@@ -281,10 +289,12 @@ private:
                         if (remaining <= 0.05)
                         {
                             cmd.twist.linear.x = -0.02; // Slow down before stopping
+                            cmd.twist.angular.z = -correction;
                         }
                         else 
                         {
                             cmd.twist.linear.x = -0.05; // drive backwards
+                            cmd.twist.angular.z = -correction;
                         }
                     }
                 }
