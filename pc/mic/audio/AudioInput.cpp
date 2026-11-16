@@ -19,6 +19,18 @@ AudioInput::~AudioInput()
 
 bool AudioInput::start()
 {
+  // Allerede åbnet (efter stop()) -> start bare optagelsen igen
+  if (stream != nullptr)
+  {
+    PaError err = Pa_StartStream(stream);
+    if (err != paNoError)
+    {
+      std::cerr << "Pa_StartStream fejlede: " << Pa_GetErrorText(err) << std::endl;
+      return false;
+    }
+    return true;
+  }
+
   PaError err = Pa_Initialize();
   if (err != paNoError)
   {
@@ -42,6 +54,22 @@ bool AudioInput::start()
     return false;
   }
 
+  return true;
+}
+
+bool AudioInput::stop()
+{
+  if (stream == nullptr)
+  {
+    return false;
+  }
+
+  PaError err = Pa_StopStream(stream);
+  if (err != paNoError)
+  {
+    std::cerr << "Pa_StopStream fejlede: " << Pa_GetErrorText(err) << std::endl;
+    return false;
+  }
   return true;
 }
 

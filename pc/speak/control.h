@@ -5,10 +5,7 @@
 #include <vector>
 #include <cstdint>
 
-#include "../mic/src/audio/AudioInput.h"
-#include "../mic/src/dsp/DtmfDetector.h"
-#include "../mic/src/dsp/Volume.h"
-#include "../speaker/Sine.h"
+#include "Sine.h"
 #include <string>
 #include <iostream>
 /*
@@ -100,7 +97,7 @@ public:
 
     void Calibatre()
     {
-        std::vector<char> D = {'D','D','D','D','D','D','D','D','D','D','A','A','A','A','A'};
+        std::vector<char> D = {'D','D','D','D','D','D','D','D','D','D','C','C','C','C','C'};
         s.talk(D);
     }
 

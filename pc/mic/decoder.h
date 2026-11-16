@@ -4,18 +4,14 @@
 #include <math.h>
 #include <vector>
 #include <cstdint>
-
-#include "../mic/src/audio/AudioInput.h"
-#include "../mic/src/dsp/DtmfDetector.h"
-#include "../mic/src/dsp/Volume.h"
 #include <string>
 #include <iostream>
 
 class decoder
 {
 private:
-    std::string frem = "01";
-    std::string drej = "11";
+    std::string ack = "01";
+    std::string nack = "11";
 
 public:
     decoder(/* args */)
@@ -95,6 +91,16 @@ public:
         code.push_back(std::stoi(data));
         
         return code;
+    }
+
+
+    bool AckNac(int value)
+    {
+        if (value == 0)
+        {
+            
+        }
+        
     }
 
     
