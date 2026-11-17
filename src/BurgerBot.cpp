@@ -84,129 +84,131 @@ private:
         {
             return; // If there is no data sent, we do nothing
         }
-        char c = msg->data[0]; // We want to check the first char to see if it is *, meaning we want to listen
-
-        if (c == '*')
+       
+        for (char c : msg->data)
         {
-            listening_ = true; // We are now listening for commands
-            command_buffer_.clear(); // Reset the buffer
-            RCLCPP_INFO(this->get_logger(), "Listening for commands.");
-            return;
-        }
-
-
-
-        else if (c == '#' && listening_)
-        {
-            listening_ = false; // We stop listening for commands because # is the last char
-            RCLCPP_INFO(this->get_logger(), "Stopped listening for commands.");
-                       
-
-            if (command_buffer_.empty())
-                {
-                    RCLCPP_WARN(this->get_logger(), "Empty command.");
-                    return;
-                }
-            int state_cmd = command_buffer_[0] - '0'; // Convert char to int and ensure the first number is always tee state
-            int amount_cmd = 0;
-            if (command_buffer_.size() > 1) // Check if there is an amount after the state command
-               {
-                try
-                {
-                amount_cmd = std::stoi(command_buffer_.substr(1)); // Everything after the first char is going to be amount
-                }
-                catch (const std::exception&)
-                {
-                    RCLCPP_WARN(this->get_logger(), "Invalid amount command.");
-                    return;
-                }
+            if (c == '*')
+            {
+                listening_ = true; // We are now listening for commands
+                command_buffer_.clear(); // Reset the buffer
+                RCLCPP_INFO(this->get_logger(), "Listening for commands.");
+                continue;
             }
 
 
-            if (state_cmd == 0)
-            {
-                state_ = IDLE; // We set the state to idle, so that we can stop the robot
-                entered_ = false;
-                run_ = false; // We set run_ to false, so that we stop executing commands
-                command_queue_.clear(); // Clear the command queue because we want to stop all commands
-                listening_ = false; // So we can go back to listening if we want to
-        
-               
 
-            }
-            else if (state_cmd == 9)
+            else if (c == '#' && listening_)
             {
-                run_ = true; // We set run_ to true, so that we can start executing commands
-            }
+                listening_ = false; // We stop listening for commands because # is the last char
+                RCLCPP_INFO(this->get_logger(), "Stopped listening for commands.");
+                        
 
-
-            else if (state_cmd == 1 || state_cmd == 2 || state_cmd == 3)
-            {
-                if (state_cmd == 1) // Drive straight. There is no reverse for this right now
+                if (command_buffer_.empty())
+                    {
+                        RCLCPP_WARN(this->get_logger(), "Empty command.");
+                        continue;
+                    }
+                int state_cmd = command_buffer_[0] - '0'; // Convert char to int and ensure the first number is always tee state
+                int amount_cmd = 0;
+                if (command_buffer_.size() > 1) // Check if there is an amount after the state command
                 {
-                    if (amount_cmd > 1000)
+                    try
                     {
-                        RCLCPP_WARN(this->get_logger(), "Drive command out of range. Must be between less than 1000.");
+                    amount_cmd = std::stoi(command_buffer_.substr(1)); // Everything after the first char is going to be amount
                     }
-                    else 
+                    catch (const std::exception&)
                     {
-                        Command new_cmd;
-                        new_cmd.state_cmd = state_cmd;
-                        new_cmd.amount_cmd = amount_cmd;
-                        command_queue_.push_back(new_cmd); // Add new cmd to queue
-                        RCLCPP_INFO(this->get_logger(), "Command added to queue: state=%d, amount=%d", state_cmd, amount_cmd);
-                    }
-                   
-                }
-                else if (state_cmd == 2) // Turn left
-                {
-                    if (amount_cmd > 360 || amount_cmd < 0)
-                    {
-                        RCLCPP_WARN(this->get_logger(), "Turn command out of range. Must be between 0 and 360.");
-                    }
-                    else
-                    {
-                        Command new_cmd;
-                        new_cmd.state_cmd = state_cmd;
-                        new_cmd.amount_cmd = amount_cmd;
-                        command_queue_.push_back(new_cmd); // Add new cmd to queue
-                        RCLCPP_INFO(this->get_logger(), "Command added to queue: state=%d, amount=%d", state_cmd, new_cmd.amount_cmd);
+                        RCLCPP_WARN(this->get_logger(), "Invalid amount command.");
+                        continue;
                     }
                 }
-                else if (state_cmd == 3) // Turn right
+
+
+                if (state_cmd == 0)
                 {
-                    if (amount_cmd > 360 || amount_cmd < 0)
-                    {
-                        RCLCPP_WARN(this->get_logger(), "Turn command out of range. Must be between 0 and 360.");
-                    }
-                    else
-                    {
-                        Command new_cmd;
-                        new_cmd.state_cmd = state_cmd;
-                        new_cmd.amount_cmd = -amount_cmd;
-                        command_queue_.push_back(new_cmd); // Add new cmd to queue
-                        RCLCPP_INFO(this->get_logger(), "Command added to queue: state=%d, amount=%d", state_cmd, new_cmd.amount_cmd);
-                    }
-                }
+                    state_ = IDLE; // We set the state to idle, so that we can stop the robot
+                    entered_ = false;
+                    run_ = false; // We set run_ to false, so that we stop executing commands
+                    command_queue_.clear(); // Clear the command queue because we want to stop all commands
+                    listening_ = false; // So we can go back to listening if we want to
+            
                 
 
-            }
-            else
+                }
+                else if (state_cmd == 9)
                 {
-                   RCLCPP_WARN(this->get_logger(), "Invalid command. State must be 0, 1, 2, 3 or 9.");
+                    run_ = true; // We set run_ to true, so that we can start executing commands
                 }
 
-            command_buffer_.clear(); // Clear the buffer after processing the command
-        }
-        else if (listening_)
-        {
-            if (c >= '0' && c <= '9') // So we don't get a random letter or symbol, we only want to accept digits
-            {
-                command_buffer_ += c; // Add the char to the buffer
+
+                else if (state_cmd == 1 || state_cmd == 2 || state_cmd == 3)
+                {
+                    if (state_cmd == 1) // Drive straight. There is no reverse for this right now
+                    {
+                        if (amount_cmd > 1000)
+                        {
+                            RCLCPP_WARN(this->get_logger(), "Drive command out of range. Must be between less than 1000.");
+                        }
+                        else 
+                        {
+                            Command new_cmd;
+                            new_cmd.state_cmd = state_cmd;
+                            new_cmd.amount_cmd = amount_cmd;
+                            command_queue_.push_back(new_cmd); // Add new cmd to queue
+                            RCLCPP_INFO(this->get_logger(), "Command added to queue: state=%d, amount=%d", state_cmd, amount_cmd);
+                        }
+                    
+                    }
+                    else if (state_cmd == 2) // Turn left
+                    {
+                        if (amount_cmd > 360 || amount_cmd < 0)
+                        {
+                            RCLCPP_WARN(this->get_logger(), "Turn command out of range. Must be between 0 and 360.");
+                        }
+                        else
+                        {
+                            Command new_cmd;
+                            new_cmd.state_cmd = state_cmd;
+                            new_cmd.amount_cmd = amount_cmd;
+                            command_queue_.push_back(new_cmd); // Add new cmd to queue
+                            RCLCPP_INFO(this->get_logger(), "Command added to queue: state=%d, amount=%d", state_cmd, new_cmd.amount_cmd);
+                        }
+                    }
+                    else if (state_cmd == 3) // Turn right
+                    {
+                        if (amount_cmd > 360 || amount_cmd < 0)
+                        {
+                            RCLCPP_WARN(this->get_logger(), "Turn command out of range. Must be between 0 and 360.");
+                        }
+                        else
+                        {
+                            Command new_cmd;
+                            new_cmd.state_cmd = state_cmd;
+                            new_cmd.amount_cmd = -amount_cmd;
+                            command_queue_.push_back(new_cmd); // Add new cmd to queue
+                            RCLCPP_INFO(this->get_logger(), "Command added to queue: state=%d, amount=%d", state_cmd, new_cmd.amount_cmd);
+                        }
+                    }
+                    
+
+                }
+                else
+                    {
+                    RCLCPP_WARN(this->get_logger(), "Invalid command. State must be 0, 1, 2, 3 or 9.");
+                    }
+
+                command_buffer_.clear(); // Clear the buffer after processing the command
             }
-            else
+            else if (listening_)
             {
-                RCLCPP_WARN(this->get_logger(), "Invalid character received while listening. Only digits are allowed.");
+                if (c >= '0' && c <= '9') // So we don't get a random letter or symbol, we only want to accept digits
+                {
+                    command_buffer_ += c; // Add the char to the buffer
+                }
+                else
+                {
+                    RCLCPP_WARN(this->get_logger(), "Invalid character received while listening. Only digits are allowed.");
+                }
             }
         }
 
