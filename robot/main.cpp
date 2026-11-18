@@ -13,6 +13,11 @@ const double sampleRate = 48000.0f;   // tager en "prøve" fra mikrofonens anolo
 const unsigned long blockSize = 1200; // 25 ms pr. blok -> 40 Hz frekvensopløsning
 const float minRatio = 2.0f;          // vinderen skal være så mange gange stærkere end de andre
 
+// true  = svar med ack (AA) / nack (BB) efter hver modtaget kommando
+// false = svar ikke, bare lyt efter næste kommando
+// Skal sættes ens i pc/main.cpp og robot/main.cpp
+const bool useAck = true;
+
 AudioInput mic(sampleRate, blockSize);
 std::vector<float> block;
 char lastKey = 0;    // tasten fundet i forrige blok
@@ -126,7 +131,11 @@ void listen()
         if (key == '#')
         {
           std::vector<int> code = listenTOmessege();
-          if (code.empty())
+          if (!useAck)
+          {
+            state = "idle"; // ingen ack/nack -> bare lyt videre
+          }
+          else if (code.empty())
           {
             // forkert kontrolciffer -> svar med NACK
             bigState = "speak";

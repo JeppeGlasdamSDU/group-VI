@@ -1,6 +1,9 @@
 #include "AudioInput.h"
 
 #include <iostream>
+#ifdef _WIN32
+#include <pa_win_wasapi.h>
+#endif
 
 AudioInput::AudioInput(double sampleRate, unsigned long framesPerBuffer)
     : sampleRate(sampleRate), framesPerBuffer(framesPerBuffer)
@@ -38,12 +41,45 @@ bool AudioInput::start()
     return false;
   }
 
-  // 1 input-kanal (mono), 0 output-kanaler, float-samples mellem -1.0 og 1.0.
+  // Vælg mikrofon. På Windows bruger vi WASAPI (det moderne lyd-API),
+  // fordi standard-API'et MME kan give "There is no driver installed" ved læsning.
+  PaDeviceIndex device = Pa_GetDefaultInputDevice();
+  const void *hostSpecific = nullptr;
+#ifdef _WIN32
+  PaWasapiStreamInfo wasapiInfo = {};
+  PaHostApiIndex wasapi = Pa_HostApiTypeIdToHostApiIndex(paWASAPI);
+  if (wasapi >= 0 && Pa_GetHostApiInfo(wasapi)->defaultInputDevice != paNoDevice)
+  {
+    device = Pa_GetHostApiInfo(wasapi)->defaultInputDevice;
+    wasapiInfo.size = sizeof(PaWasapiStreamInfo);
+    wasapiInfo.hostApiType = paWASAPI;
+    wasapiInfo.version = 1;
+    wasapiInfo.flags = paWinWasapiAutoConvert; // lad Windows omsætte samplerate/kanaler hvis mikrofonen kører anderledes
+    hostSpecific = &wasapiInfo;
+  }
+#endif
+  if (device == paNoDevice)
+  {
+    std::cerr << "Ingen mikrofon fundet" << std::endl;
+    return false;
+  }
+  std::cout << "Mikrofon: " << Pa_GetDeviceInfo(device)->name
+            << " (" << Pa_GetHostApiInfo(Pa_GetDeviceInfo(device)->hostApi)->name << ")" << std::endl;
+
+  // 1 input-kanal (mono), float-samples mellem -1.0 og 1.0.
+  PaStreamParameters input = {};
+  input.device = device;
+  input.channelCount = 1;
+  input.sampleFormat = paFloat32;
+  input.suggestedLatency = Pa_GetDeviceInfo(device)->defaultLowInputLatency;
+  input.hostApiSpecificStreamInfo = const_cast<void *>(hostSpecific);
+
   // nullptr som callback betyder blocking: vi henter selv data med Pa_ReadStream.
-  err = Pa_OpenDefaultStream(&stream, 1, 0, paFloat32, sampleRate, framesPerBuffer, nullptr, nullptr); // starter lytning
+  err = Pa_OpenStream(&stream, &input, nullptr, sampleRate, framesPerBuffer, paClipOff, nullptr, nullptr);
   if (err != paNoError)
   {
-    std::cerr << "Pa_OpenDefaultStream fejlede: " << Pa_GetErrorText(err) << std::endl;
+    std::cerr << "Pa_OpenStream fejlede: " << Pa_GetErrorText(err) << std::endl;
+    stream = nullptr;
     return false;
   }
 
@@ -84,6 +120,12 @@ bool AudioInput::read(std::vector<float> &block)
   if (err != paNoError && err != paInputOverflowed)
   {
     std::cerr << "Pa_ReadStream fejlede: " << Pa_GetErrorText(err) << std::endl;
+    if (err == paUnanticipatedHostError)
+    {
+      // Windows' egen fejlbesked - fortæller hvad der faktisk gik galt
+      const PaHostErrorInfo *info = Pa_GetLastHostErrorInfo();
+      std::cerr << "  Host-fejl " << info->errorCode << ": " << info->errorText << std::endl;
+    }
     return false;
   }
 
