@@ -94,15 +94,23 @@ public:
     }
 
 
-    bool AckNac(int value)
+    std::string makemessagetostring(std::vector<std::vector<int>> dtmf)
     {
-        if (value == 0)
+        // Hver vector bliver til én besked: * + tallene som tegn + #
+        // fx {{10, 145}, {3}} -> "*10145#*3#"
+        std::string message = "";
+        for (size_t i = 0; i < dtmf.size(); i++)
         {
-            
+            message += '*';
+            for (size_t j = 0; j < dtmf[i].size(); j++)
+            {
+                message += std::to_string(dtmf[i][j]); // 145 -> "145" (ikke tegnet med kode 145)
+            }
+            message += '#';
         }
-        
+        std::cout << "Besked: " << message << std::endl;
+        return message;
     }
-
     
 
 };

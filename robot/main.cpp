@@ -23,6 +23,7 @@ std::vector<float> block;
 char lastKey = 0;    // tasten fundet i forrige blok
 char printedKey = 0; // den tast vi sidst har printet
 int silentBlocks = 0; // antal stille blokke i træk
+std::string stringMessage = "";
 
 speek s;
 control c;
@@ -62,6 +63,9 @@ void calibation()
   if(d.valid(besked))
   {
     std::vector<int> code = d.decod(besked);
+    stringMessage = d.makemessagetostring({code});
+    std::cout << "Besked: " << stringMessage << std::endl;
+
     std::cout << "Commando: " << code[0] << "  Data: " << code[1] << std::endl;
     messagestatetus = 1;
     return code;
