@@ -78,11 +78,11 @@ public:
         std::string commando = "";
         std::string data = "";
         std::vector<int> code;
+        // Format: * + kommando (1 ciffer) + længde (1 ciffer) + data + kontrolciffer + #
         commando.push_back(tegn[1]);
-        commando.push_back(tegn[2]);
-        int lengde = tegn[3] - '0';
+        int lengde = tegn[2] - '0';
 
-        for (int i = 4; i < 4 + lengde; i++)
+        for (int i = 3; i < 3 + lengde; i++)
         {
             data.push_back(tegn[i]);
         }
@@ -104,7 +104,7 @@ public:
             message += '*';
             for (size_t j = 0; j < dtmf[i].size(); j++)
             {
-                message += std::to_string(dtmf[i][j]); // 145 -> "145" (ikke tegnet med kode 145)
+                message += std::to_string(dtmf[i][j]); 
             }
             message += '#';
         }

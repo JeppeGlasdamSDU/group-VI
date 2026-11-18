@@ -322,7 +322,7 @@ void bane()
   if (state == "bane")
   {
     c.Calibatre();
-    precommando = {{"10","145"},{"14","456"},{"01","566"}};
+    precommando = {{"0","145"},{"4","456"},{"1","566"}};
     for (int i = 0; i < precommando.size(); i++)
     {
       commando.push_back(c.package(precommando[i][0], precommando[i][1]));
