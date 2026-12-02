@@ -19,9 +19,9 @@ INNER_WALLS = [
 
 # Room: (x1, y1, x2, y2)
 ROOMS = {
-    "Main": (50, 550, 250, 750),
-    "Sofa1": (900, 50, 1150, 250),
-    "Sofa2": (900, 450, 1150, 650),
+    "Sofa2": (50, 550, 250, 750),
+    "Main": (900, 50, 1150, 250),
+    "Sofa1": (900, 450, 1150, 650),
 }
 
 CORR_X = 825
@@ -29,9 +29,9 @@ CORR_Y = 675
 
 # Rute fra hvert rum og ud til gangen
 ROUTES = {
-    "Main": [(150, 650), (150, CORR_Y), (CORR_X, CORR_Y)],
-    "Sofa1": [(1025, 150), (CORR_X, 150), (CORR_X, CORR_Y)],
-    "Sofa2": [(1025, 550), (CORR_X, 550), (CORR_X, CORR_Y)],
+    "Sofa2": [(150, 650), (150, CORR_Y), (CORR_X, CORR_Y)],
+    "Main": [(1025, 150), (CORR_X, 150), (CORR_X, CORR_Y)],
+    "Sofa1": [(1025, 550), (CORR_X, 550), (CORR_X, CORR_Y)],
     "Room_RED_PLACEHOLDER": None,
 }
 ROUTES["Red Room"] = [(CORR_X, 350), (CORR_X, CORR_Y)]
