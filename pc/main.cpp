@@ -12,8 +12,10 @@
 #include <thread>
 #include <mutex>
 #include <atomic>
+#include <nlohmann/json.hpp>
+using json = nlohmann::json;
 
-
+#include <chrono>
 
 std::mutex inputMutex;
 std::string inputLine;              // det, brugeren sidst skrev
@@ -26,15 +28,15 @@ const float minRatio = 2.0f;          // vinderen skal være så mange gange st�
 // true  = vent på ack (AA) / nack (BB) fra robotten efter hver kommando
 // false = send alle kommandoer lige efter hinanden uden at vente på svar
 // Skal sættes ens i pc/main.cpp og robot/main.cpp
-const bool useAck = true;
-const int pauseBetweenCommands = 1000; // ms pause mellem kommandoer når useAck er false
+const bool useAck = false;
+const int pauseBetweenCommands = 300; // ms pause mellem kommandoer når useAck er false
 
 AudioInput mic(sampleRate, blockSize);
 std::vector<float> block;
 char lastKey = 0;    // tasten fundet i forrige blok
 char printedKey = 0; // den tast vi sidst har printet
 int silentBlocks = 0; // antal stille blokke i træk     ← ny linje
-
+std::string lineGUI;   // den sidste rute fra GUI.py
 speek s;
 control c;
 
@@ -55,9 +57,77 @@ char lastSignal = 0; // forrige A/B i idle, så vi kan se AA (ack) eller BB (nac
 int tryis = 0;
 
 
+
+// global: hvornår timeren blev startet
+std::chrono::steady_clock::time_point timerStart;
+
+// start timeren
+void startTimer()
+{
+  timerStart = std::chrono::steady_clock::now();
+}
+
+// hvor mange ms der er gået siden startTimer()
+long long elapsedMs()
+{
+  auto nu = std::chrono::steady_clock::now();
+  return std::chrono::duration_cast<std::chrono::milliseconds>(nu - timerStart).count();
+}
+
+const long long calibrationTimeoutMs = 3000; // ingen ny tone i 3 s under kalibrering
+const long long messageTimeoutMs     = 3000; // fik '*' men aldrig '#'
+const long long ackTimeoutMs         = 3000; // intet AA/BB fra robotten
+bool waitingForAck = false;
+
+// Tjekker alle timeouts. Kaldes i hver runde af while-løkken i main().
+void checkTimeouts()
+{
+  // 1. Kalibrering: tonerne stoppede, før der kom to C'er
+  if (state == "calibation" && elapsedMs() > calibrationTimeoutMs)
+  {
+    std::cout << "Calibation timeout" << std::endl;
+    reset = 0;
+    state = "idle";
+  }
+
+  // 2. Besked: '*' kom, men '#' kom aldrig (fx en tone der blev tabt)
+  if (state == "message" && elapsedMs() > messageTimeoutMs)
+  {
+    std::cout << "Besked timeout - mangler #" << std::endl;
+    besked.clear();
+    state = "idle";
+  }
+
+  // 3. ACK: kommando sendt, men robotten svarede aldrig AA/BB
+  if (useAck && waitingForAck && elapsedMs() > ackTimeoutMs)
+  {
+    waitingForAck = false;
+    tryis++;
+    if (!commando.empty() && tryis <= 3)
+    {
+      std::cout << "Intet svar - sender igen" << std::endl;
+      bigState = "speak";
+      state = "sendmessage";
+    }
+    else
+    {
+      std::cout << "Giver op" << std::endl;
+      commando.clear();
+      tryis = 0;
+    }
+  }
+}
+
+
+
+
+std::vector<std::vector<std::string>> parseCommands(const std::string& line)
+{
+    return json::parse(line).get<std::vector<std::vector<std::string>>>();
+}
 void readKeyboard()
 {
-  std::string line;
+  std::string line; 
   while (std::getline(std::cin, line))
   {
     std::lock_guard<std::mutex> lock(inputMutex);
@@ -77,7 +147,7 @@ void calibation()
   }
   std::sort(avage.begin(), avage.end());
   double median = avage[avage.size() / 2];
-  min = 0.5 * median;
+  min = 0.3 * median;
   max = 3.0 * median;
 
   std::cout << "Kalibreret: median " << median<< "  min " << min << "  max " << max << std::endl;
@@ -100,6 +170,8 @@ void calibation()
   }
 }
 
+
+// listen 
 void listen()
 {
   mic.read(block);
@@ -121,10 +193,14 @@ void listen()
           besked.clear();
           besked.push_back('*');
           state = "message";
+          startTimer(); // timeout hvis '#' aldrig kommer
         }
 
         if (key == 'D')
         {
+          startTimer(); // timeout hvis kalibreringen går i stå
+          min = 0.01f;   // tolerante værdier under kalibrering,
+          max = 1.0f;    // så gamle grænser ikke filtrerer D'erne fra
           reset = 0;
           calibringamp1 = {};
           calibringamp2 = {};
@@ -137,6 +213,7 @@ void listen()
           if (lastSignal == key)
           {
             std::cout << (key == 'A' ? "ack" : "nack") << std::endl;
+            waitingForAck = false; // svar modtaget -> stop ack-timeren
             if (key == 'A')
             {
               tryis = 0;
@@ -188,6 +265,7 @@ void listen()
       else if (state == "message")
       {
         besked.push_back(key);
+        startTimer(); // ny tone -> start ventetiden forfra
         if (key == '#')
         {
           std::vector<int> code = listenTOmessege();
@@ -213,6 +291,10 @@ void listen()
       // calibation state
       else if (state == "calibation")
       {
+        if (key == 'C' || key == 'D')
+        {
+          startTimer(); // ny tone -> start ventetiden forfra
+        }
         if (key == 'C')
         {
           reset = reset + 1;
@@ -253,6 +335,9 @@ void listen()
 
     lastKey = key;
 }
+
+
+// speak state
 void speak()
 {
   // stop mikrofonen, så vi ikke hører vores eget svar
@@ -286,6 +371,8 @@ void speak()
       if (!commando.empty())
       {
         s.talk(commando[0]);
+        waitingForAck = true; // vent på AA/BB
+        startTimer();
       }
     }
     else
@@ -317,15 +404,21 @@ void speak()
 }
 
 
+
+// bane state
 void bane()
 {
   if (state == "bane")
   {
-    c.Calibatre();
-    precommando = {{"0","145"},{"4","456"},{"1","566"}};
-    for (int i = 0; i < precommando.size(); i++)
+    //c.Calibatre();
+    commando.clear();
+    if (!lineGUI.empty())   // ved start er der ingen rute endnu
     {
-      commando.push_back(c.package(precommando[i][0], precommando[i][1]));
+      auto precommando = parseCommands(lineGUI);
+      for (int i = 0; i < precommando.size(); i++)
+      {
+        commando.push_back(c.package(precommando[i][0], precommando[i][1]));
+      }
     }
     bigState = "speak";
     state = "sendmessage";
@@ -333,6 +426,9 @@ void bane()
   }
   
 }
+
+
+
 
 int main()
 {
@@ -343,22 +439,22 @@ int main()
   std::thread keyboard(readKeyboard);
   keyboard.detach();
   std::cout << "Lytter efter DTMF-toner... (Ctrl+C for at stoppe)" << std::endl;
+  startTimer();
+
 
   while (true)
   {
+    
     if (hasInput)                    
     {
-      std::string line;
+      
       {
         std::lock_guard<std::mutex> lock(inputMutex);
-        line = inputLine;
+        lineGUI = inputLine;
         hasInput = false;
       }
-      std::string cmd = line.substr(0, line.find(' '));
-      std::string data = line.find(' ') == std::string::npos ? "0" : line.substr(line.find(' ') + 1);
-      
-      bigState = "speak";
-      state = "sendmessage";
+      bigState = "bane";   // så bane() kører med den nye rute
+      state = "bane";
     }
     if (bigState == "listen")
     {
@@ -372,7 +468,8 @@ int main()
     {
       bane();
     }
-    
+
+    checkTimeouts(); // tjek alle timeouts i hver runde
   }
 
   return 0;

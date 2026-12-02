@@ -5,3 +5,4 @@ build/
 claude.md
 .vscode/
 .vs/
+__pycache__/

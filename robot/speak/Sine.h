@@ -43,7 +43,7 @@
 #include <vector>
 #include "portaudio.h"
 
-#define NUM_SECONDS   (5)
+#define TONE_MS       (80)   // hvor længe hver DTMF-tone spiller (var 500)
 #define SAMPLE_RATE   (48000)
 #define FRAMES_PER_BUFFER  (64)
 
@@ -188,8 +188,8 @@ public:
         setFrequency(frikvens1, frikvens2);
             if (start())
             {
-                printf("Play for %d seconds.\n", NUM_SECONDS );
-                Pa_Sleep( NUM_SECONDS * 100 );
+                printf("Play for %d ms.\n", TONE_MS );
+                Pa_Sleep( TONE_MS );
                 stop();
                 Pa_Sleep(100);
             }

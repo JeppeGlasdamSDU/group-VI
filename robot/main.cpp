@@ -1,5 +1,6 @@
 #include <iostream>
 #include <vector>
+#include <chrono>
 #include <algorithm>
 #include <string>
 #include "mic/audio/AudioInput.h"
@@ -16,7 +17,7 @@ const float minRatio = 2.0f;          // vinderen skal være så mange gange st�
 // true  = svar med ack (AA) / nack (BB) efter hver modtaget kommando
 // false = svar ikke, bare lyt efter næste kommando
 // Skal sættes ens i pc/main.cpp og robot/main.cpp
-const bool useAck = true;
+const bool useAck = false;
 
 AudioInput mic(sampleRate, blockSize);
 std::vector<float> block;
@@ -40,6 +41,46 @@ std::string state = "idle";
 std::string bigState = "listen";
 int messagestatetus = 0;
 char lastSignal = 0; // forrige A/B i idle, så vi kan se AA (ack) eller BB (nack)
+
+// global: hvornår timeren blev startet
+std::chrono::steady_clock::time_point timerStart;
+
+// start timeren
+void startTimer()
+{
+  timerStart = std::chrono::steady_clock::now();
+}
+
+// hvor mange ms der er gået siden startTimer()
+long long elapsedMs()
+{
+  auto nu = std::chrono::steady_clock::now();
+  return std::chrono::duration_cast<std::chrono::milliseconds>(nu - timerStart).count();
+}
+
+const long long calibrationTimeoutMs = 3000; // ingen ny tone i 3 s under kalibrering
+const long long messageTimeoutMs     = 3000; // fik '*' men aldrig '#'
+
+// Tjekker alle timeouts. Kaldes i hver runde af while-løkken i main().
+// (Robotten sender ikke selv kommandoer, så den har ingen ACK-timeout.)
+void checkTimeouts()
+{
+  // 1. Kalibrering: tonerne stoppede, før der kom to C'er
+  if (state == "calibation" && elapsedMs() > calibrationTimeoutMs)
+  {
+    std::cout << "Calibation timeout" << std::endl;
+    reset = 0;
+    state = "idle";
+  }
+
+  // 2. Besked: '*' kom, men '#' kom aldrig (fx en tone der blev tabt)
+  if (state == "message" && elapsedMs() > messageTimeoutMs)
+  {
+    std::cout << "Besked timeout - mangler #" << std::endl;
+    besked.clear();
+    state = "idle";
+  }
+}
 
 void calibation()
 {
@@ -78,6 +119,8 @@ void calibation()
   }
 }
 
+
+// listen 
 void listen()
 {
   mic.read(block);
@@ -99,10 +142,14 @@ void listen()
           besked.clear();
           besked.push_back('*');
           state = "message";
+          startTimer(); // timeout hvis '#' aldrig kommer
         }
 
         if (key == 'D')
         {
+          startTimer(); // timeout hvis kalibreringen går i stå
+          min = 0.01f;   // tolerante værdier under kalibrering,
+          max = 1.0f;    // så gamle grænser ikke filtrerer D'erne fra
           reset = 0;
           calibringamp1 = {};
           calibringamp2 = {};
@@ -132,6 +179,7 @@ void listen()
       else if (state == "message")
       {
         besked.push_back(key);
+        startTimer(); // ny tone -> start ventetiden forfra
         if (key == '#')
         {
           std::vector<int> code = listenTOmessege();
@@ -157,6 +205,10 @@ void listen()
       // calibation state
       else if (state == "calibation")
       {
+        if (key == 'C' || key == 'D')
+        {
+          startTimer(); // ny tone -> start ventetiden forfra
+        }
         if (key == 'C')
         {
           reset = reset + 1;
@@ -197,6 +249,10 @@ void listen()
 
     lastKey = key;
 }
+
+
+
+// speak state
 void speak()
 {
   // stop mikrofonen, så vi ikke hører vores eget svar
@@ -258,6 +314,8 @@ int main()
     {
       speak();
     }
+
+    checkTimeouts(); // tjek alle timeouts i hver runde
   }
 
   return 0;

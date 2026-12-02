@@ -1,4 +1,4 @@
-/*
+﻿/*
  * $Id: paex_sine.c 1752 2011-09-08 03:21:55Z philburk $
  *
  * This program uses the PortAudio Portable Audio Library.
@@ -43,7 +43,8 @@
 #include <vector>
 #include "portaudio.h"
 
-#define NUM_SECONDS   (5)
+#define TONE_MS       (100)   // hvor længe hver DTMF-tone spiller (var 500)
+#define PAUSE_MS      (80)   // stilhed mellem toner. Skal være > 75 ms (3 stille blokke hos modtageren), ellers bliver to ens taster i træk til én
 #define SAMPLE_RATE   (48000)
 #define FRAMES_PER_BUFFER  (64)
 
@@ -188,10 +189,11 @@ public:
         setFrequency(frikvens1, frikvens2);
             if (start())
             {
-                printf("Play for %d seconds.\n", NUM_SECONDS );
-                Pa_Sleep( NUM_SECONDS * 100 );
+                printf("Play for %d ms.\n", TONE_MS );
+                Pa_Sleep( TONE_MS );
                 stop();
-                Pa_Sleep(100);
+                Pa_Sleep( PAUSE_MS );
+                
             }
         return true;
 
