@@ -60,9 +60,9 @@ void ScanReader::scan_callback(const sensor_msgs::msg::LaserScan::ConstSharedPtr
     const bool right_blocked = sector_min(*msg, -110, -70) < min_distance_side;
 
     std::string result;
-    if (front_blocked) result = "F";
-    else if (left_blocked) result = "L";
-    else if (right_blocked) result = "R";
+    if (front_blocked) result += 'F';
+    if (left_blocked)  result += 'L';
+    if (right_blocked) result += 'R';
 
     {
         std::lock_guard<std::mutex> lock(mutex_);
