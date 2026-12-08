@@ -198,7 +198,7 @@ private:
                 {
                     if (state_cmd == 1) // Drive straight. There is no reverse for this right now
                     {
-                        if (amount_cmd > 1000)
+                        if (amount_cmd > 1000000)
                         {
                             RCLCPP_WARN(this->get_logger(), "Drive command out of range. Must be between less than 1000.");
                         }
@@ -299,13 +299,13 @@ private:
                 {
                     detour_dir_ = -1; //minus one means right, plus one means left
                     tried_other_side_ = false;
-                    detour_queue_ = { { 3,90 },{ 5,0 },{ 2,90 },{ 5,0 },{ 2,90 },{ 8,0 },{ 3,90 },{ 7,0 } }; //right, continue while blocked, left, continue while blocked, left, back to the line, right, continue on route
+                    detour_queue_ = {{3, 90},{5, 0},{2, 90},{5, 0},{2, 90},{8, 0},{3, 90},{7 ,0}}; //right, continue while blocked, left, continue while blocked, left, back to the line, right, continue on route
                 }
                 else if (!l_)
                 {
                     detour_dir_ = 1;
                     tried_other_side_ = false;
-                    detour_queue_ = { { 2,90 },{ 6,0 },{ 3,90 },{ 6,0 },{ 3,90 },{ 8,0 },{ 2,90 },{ 7,0 } }; //left, continue while blocked, right, continue while blocked, right, back to the line, left, continue on route
+                    detour_queue_ = {{2, 90},{6, 0},{3, 90},{6, 0},{3, 90},{8, 0},{2, 90},{7, 0}}; //left, continue while blocked, right, continue while blocked, right, back to the line, left, continue on route
                 }
                 if (!detour_queue_.empty()) // we process the the commands in idle
                 {
