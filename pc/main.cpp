@@ -22,13 +22,19 @@ std::string inputLine;              // det, brugeren sidst skrev
 std::atomic<bool> hasInput(false);  // true, når der er en ny linje
 
 const double sampleRate = 48000.0f;   // tager en "prøve" fra mikrofonens anolog signal 48000 gange i sekundet
-const unsigned long blockSize = 1200; // 25 ms pr. blok -> 40 Hz frekvensopløsning
+const unsigned long blockSize = 1000; // 25 ms pr. blok -> 40 Hz frekvensopløsning
 const float minRatio = 2.0f;          // vinderen skal være så mange gange stærkere end de andre
 
 // true  = vent på ack (AA) / nack (BB) fra robotten efter hver kommando
 // false = send alle kommandoer lige efter hinanden uden at vente på svar
 // Skal sættes ens i pc/main.cpp og robot/main.cpp
-const bool useAck = false;
+const bool useAck = true;
+
+// Symboler til ack/nack.
+// Skal være ens i pc/main.cpp og robot/main.cpp
+const char ACK  = 'A';  // 697 + 1633 Hz
+const char NACK = 'B';  // 770 + 1633 Hz
+const bool debugMic = true; // print mikrofonens lydniveau mens vi venter på ack
 const int pauseBetweenCommands = 300; // ms pause mellem kommandoer når useAck er false
 
 AudioInput mic(sampleRate, blockSize);
@@ -48,7 +54,7 @@ std::vector<double> calibringamp2;
 std::vector<double> calibringamp1;
 int reset = 0;
 float max = 1.0f;
-float min = 0.01f;
+float min = 0.002f;
 
 std::string state = "bane";
 std::string bigState = "bane";
@@ -76,7 +82,7 @@ long long elapsedMs()
 
 const long long calibrationTimeoutMs = 3000; // ingen ny tone i 3 s under kalibrering
 const long long messageTimeoutMs     = 3000; // fik '*' men aldrig '#'
-const long long ackTimeoutMs         = 3000; // intet AA/BB fra robotten
+const long long ackTimeoutMs         = 10000; // intet AA/BB fra robotten (robotten er langsom, så vent 10 s)
 bool waitingForAck = false;
 
 // Tjekker alle timeouts. Kaldes i hver runde af while-løkken i main().
@@ -179,6 +185,16 @@ void listen()
     DtmfResult r = detectDtmf(block, sampleRate, max, min, minRatio);
     char key = r.key;
 
+    // DEBUG: mens vi venter på ack, print lydniveauet ca. hver 0,5 s (20 blokke á 25 ms),
+    // så man kan se at mikrofonen faktisk optager. Sæt debugMic = false for at slå det fra.
+    static int debugCounter = 0;
+    if (debugMic && waitingForAck && ++debugCounter >= 20)
+    {
+      debugCounter = 0;
+      std::cout << "[lytter] volumen: " << volume(block)
+                << "  tast: " << (key ? key : '-') << std::endl;
+    }
+
     // Kræv samme tast i 2 blokke i træk, og print kun én gang pr. tryk
     if (key != 0 && key == lastKey && key != printedKey)
     {
@@ -199,7 +215,7 @@ void listen()
         if (key == 'D')
         {
           startTimer(); // timeout hvis kalibreringen går i stå
-          min = 0.01f;   // tolerante værdier under kalibrering,
+          min = 0.002f;  // tolerante værdier under kalibrering,
           max = 1.0f;    // så gamle grænser ikke filtrerer D'erne fra
           reset = 0;
           calibringamp1 = {};
@@ -207,14 +223,14 @@ void listen()
           state = "calibation";
         }
 
-        // AA = ack, BB = nack. Kræver to ens i træk
-        if (key == 'A' || key == 'B')
+        // ACK ACK = ack, NACK NACK = nack. Kræver to ens i træk
+        if (key == ACK || key == NACK)
         {
           if (lastSignal == key)
           {
-            std::cout << (key == 'A' ? "ack" : "nack") << std::endl;
+            std::cout << (key == ACK ? "ack" : "nack") << std::endl;
             waitingForAck = false; // svar modtaget -> stop ack-timeren
-            if (key == 'A')
+            if (key == ACK)
             {
               tryis = 0;
               if (!commando.empty())
@@ -351,14 +367,14 @@ void speak()
     if (messagestatetus == 1)
     {
       // ack
-      s.talk({'A','A','A'});
+      s.talk({ACK, ACK, ACK});
       state = "idle";
       bigState = "listen";
     }
     else
     {
       // nack
-      s.talk({'B','B','B'});
+      s.talk({NACK, NACK, NACK});
       state = "idle";
       bigState = "listen";
     }
@@ -370,6 +386,7 @@ void speak()
       // send kun den første - resten sendes når robotten svarer AA
       if (!commando.empty())
       {
+        Pa_Sleep(700);        // vent til robotten er færdig med AA og lytter igen
         s.talk(commando[0]);
         waitingForAck = true; // vent på AA/BB
         startTimer();
@@ -410,7 +427,7 @@ void bane()
 {
   if (state == "bane")
   {
-    //c.Calibatre();
+    c.Calibatre();
     commando.clear();
     if (!lineGUI.empty())   // ved start er der ingen rute endnu
     {

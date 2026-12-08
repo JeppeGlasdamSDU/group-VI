@@ -55,6 +55,7 @@ bool AudioInput::start()
     wasapiInfo.hostApiType = paWASAPI;
     wasapiInfo.version = 1;
     wasapiInfo.flags = paWinWasapiAutoConvert; // lad Windows omsætte samplerate/kanaler hvis mikrofonen kører anderledes
+    wasapiInfo.streamOption = eStreamOptionRaw; // rå lyd: ingen støjfjernelse/AGC fra Windows, som ellers fjerner DTMF-toner
     hostSpecific = &wasapiInfo;
   }
 #endif

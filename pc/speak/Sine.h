@@ -42,9 +42,13 @@
 #include <math.h>
 #include <vector>
 #include "portaudio.h"
+#ifdef _WIN32
+#include <pa_win_wasapi.h>
+#endif
 
-#define TONE_MS       (100)   // hvor længe hver DTMF-tone spiller (var 500)
-#define PAUSE_MS      (80)   // stilhed mellem toner. Skal være > 75 ms (3 stille blokke hos modtageren), ellers bliver to ens taster i træk til én
+#define TONE_MS       (80)   // hvor længe hver DTMF-tone spiller (var 500)
+#define PAUSE_MS      (50)   // stilhed mellem toner (WASAPI: det der står her, er den rigtige stilhed)
+#define LAST_TONE_MS  (2 * TONE_MS) // '#' spiller længere: den sidste tone kan blive skåret af, når lydstrømmen lukkes
 #define SAMPLE_RATE   (48000)
 #define FRAMES_PER_BUFFER  (64)
 
@@ -91,6 +95,19 @@ public:
         outputParameters.sampleFormat = paFloat32; /* 32 bit floating point output */
         outputParameters.suggestedLatency = Pa_GetDeviceInfo( outputParameters.device )->defaultLowOutputLatency;
         outputParameters.hostApiSpecificStreamInfo = NULL;
+
+#ifdef _WIN32
+        // Hvis enheden er WASAPI: lad Windows omsætte samplerate/kanaler, hvis højttaleren kører anderledes
+        PaWasapiStreamInfo wasapiInfo = {};
+        if (Pa_GetHostApiInfo(pInfo->hostApi)->type == paWASAPI)
+        {
+            wasapiInfo.size = sizeof(PaWasapiStreamInfo);
+            wasapiInfo.hostApiType = paWASAPI;
+            wasapiInfo.version = 1;
+            wasapiInfo.flags = paWinWasapiAutoConvert;
+            outputParameters.hostApiSpecificStreamInfo = &wasapiInfo;
+        }
+#endif
 
         PaError err = Pa_OpenStream(
             &stream,
@@ -163,37 +180,50 @@ public:
     {
         for (int i = 0; i < commands.size(); i++)
         {
-            if(commands[i] == '1'){dtmfplayer(697,1209 );}
-            if(commands[i] == '2'){dtmfplayer(697,1336 );}
-            if(commands[i] == '3'){dtmfplayer(697,1477 );}
-            if(commands[i] == '4'){dtmfplayer(770,1209 );}
-            if(commands[i] == '5'){dtmfplayer(770,1336 );}
-            if(commands[i] == '6'){dtmfplayer(770,1477 );}
-            if(commands[i] == '7'){dtmfplayer(852,1209 );}
-            if(commands[i] == '8'){dtmfplayer(852,1336 );}
-            if(commands[i] == '9'){dtmfplayer(852,1477 );}
-            if(commands[i] == '0'){dtmfplayer(941,1336);}
-            if(commands[i] == '*'){dtmfplayer(941,1209);}
-            if(commands[i] == '#'){dtmfplayer(941,1477 );}
-            if(commands[i] == 'A'){dtmfplayer(697,1633);}
-            if(commands[i] == 'B'){dtmfplayer(770,1633);}
-            if(commands[i] == 'C'){dtmfplayer(852,1633);}
-            if(commands[i] == 'D'){dtmfplayer(941,1633);}
+            bool pause = false;
+            if(i > 0)
+            {
+                if(commands[i] == commands[i-1])
+                {
+                    pause = true;
+                }
+            }
+            if(commands[i] == '1'){dtmfplayer(697,1209, pause);}
+            if(commands[i] == '2'){dtmfplayer(697,1336, pause);}
+            if(commands[i] == '3'){dtmfplayer(697,1477, pause);}
+            if(commands[i] == '4'){dtmfplayer(770,1209, pause);}
+            if(commands[i] == '5'){dtmfplayer(770,1336, pause);}
+            if(commands[i] == '6'){dtmfplayer(770,1477, pause);}
+            if(commands[i] == '7'){dtmfplayer(852,1209, pause);}
+            if(commands[i] == '8'){dtmfplayer(852,1336, pause);}
+            if(commands[i] == '9'){dtmfplayer(852,1477, pause);}
+            if(commands[i] == '0'){dtmfplayer(941,1336, pause);}
+            if(commands[i] == '*'){dtmfplayer(941,1209, pause);}
+            if(commands[i] == '#'){dtmfplayer(941,1477 , pause, LAST_TONE_MS);}
+            if(commands[i] == 'A'){dtmfplayer(697,1633, pause);}
+            if(commands[i] == 'B'){dtmfplayer(770,1633, pause);}
+            if(commands[i] == 'C'){dtmfplayer(852,1633, pause);}
+            if(commands[i] == 'D'){dtmfplayer(941,1633, pause);}
         }
 
         return true;
     }
 
-    bool dtmfplayer(int frikvens1, int frikvens2)
+    bool dtmfplayer(int frikvens1, int frikvens2, bool pause, int toneMs = TONE_MS)
     {
+        // stilhed kun før en tone, der er magen til den forrige (fx andet 0 i "00"),
+        // så modtageren kan høre, at det er to toner
+        if (pause)
+        {
+            Pa_Sleep( PAUSE_MS );
+        }
+
         setFrequency(frikvens1, frikvens2);
             if (start())
             {
-                printf("Play for %d ms.\n", TONE_MS );
-                Pa_Sleep( TONE_MS );
+                printf("Play for %d ms.\n", toneMs );
+                Pa_Sleep( toneMs );
                 stop();
-                Pa_Sleep( PAUSE_MS );
-                
             }
         return true;
 
@@ -305,7 +335,15 @@ public:
     (){};
     bool talk(std::vector<char> dtmf)
     {
-        if (sine.open(Pa_GetDefaultOutputDevice()))
+        PaDeviceIndex device = Pa_GetDefaultOutputDevice();   // MME (fallback)
+#ifdef _WIN32
+        PaHostApiIndex wasapi = Pa_HostApiTypeIdToHostApiIndex(paWASAPI);
+        if (wasapi >= 0 && Pa_GetHostApiInfo(wasapi)->defaultOutputDevice != paNoDevice)
+        {
+            device = Pa_GetHostApiInfo(wasapi)->defaultOutputDevice;  // WASAPI: ~3 ms i stedet for ~90 ms
+        }
+#endif
+        if (sine.open(device))
             {
 
             // sine.dtmfsender({'1','2','3','4','5','6','7','8','9','0'});

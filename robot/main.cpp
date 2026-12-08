@@ -11,13 +11,18 @@
 #include "speak/control.h"
 
 const double sampleRate = 48000.0f;   // tager en "prøve" fra mikrofonens anolog signal 48000 gange i sekundet
-const unsigned long blockSize = 1200; // 25 ms pr. blok -> 40 Hz frekvensopløsning
+const unsigned long blockSize = 1000; // 25 ms pr. blok -> 40 Hz frekvensopløsning
 const float minRatio = 2.0f;          // vinderen skal være så mange gange stærkere end de andre
 
 // true  = svar med ack (AA) / nack (BB) efter hver modtaget kommando
 // false = svar ikke, bare lyt efter næste kommando
 // Skal sættes ens i pc/main.cpp og robot/main.cpp
 const bool useAck = false;
+
+// Symboler til ack/nack.
+// Skal være ens i pc/main.cpp og robot/main.cpp
+const char ACK  = 'A';  // 697 + 1633 Hz
+const char NACK = 'B';  // 770 + 1633 Hz
 
 AudioInput mic(sampleRate, blockSize);
 std::vector<float> block;
@@ -35,7 +40,7 @@ std::vector<double> calibringamp2;
 std::vector<double> calibringamp1;
 int reset = 0;
 float max = 1.0f;
-float min = 0.01f;
+float min = 0.002f;
 
 std::string state = "idle";
 std::string bigState = "listen";
@@ -93,7 +98,7 @@ void calibation()
   }
   std::sort(avage.begin(), avage.end());
   double median = avage[avage.size() / 2];
-  min = 0.5 * median;
+  min = 0.3 * median;
   max = 3.0 * median;
 
   std::cout << "Kalibreret: median " << median<< "  min " << min << "  max " << max << std::endl;
@@ -106,7 +111,6 @@ void calibation()
     std::vector<int> code = d.decod(besked);
     stringMessage = d.makemessagetostring({code});
     std::cout << "Besked: " << stringMessage << std::endl;
-
     std::cout << "Commando: " << code[0] << "  Data: " << code[1] << std::endl;
     messagestatetus = 1;
     return code;
@@ -148,7 +152,7 @@ void listen()
         if (key == 'D')
         {
           startTimer(); // timeout hvis kalibreringen går i stå
-          min = 0.01f;   // tolerante værdier under kalibrering,
+          min = 0.002f;  // tolerante værdier under kalibrering,
           max = 1.0f;    // så gamle grænser ikke filtrerer D'erne fra
           reset = 0;
           calibringamp1 = {};
@@ -156,12 +160,12 @@ void listen()
           state = "calibation";
         }
 
-        // AA = ack, BB = nack. Kræver to ens i træk
-        if (key == 'A' || key == 'B')
+        // ACK ACK = ack, NACK NACK = nack. Kræver to ens i træk
+        if (key == ACK || key == NACK)
         {
           if (lastSignal == key)
           {
-            std::cout << (key == 'A' ? "ack" : "nack") << std::endl;
+            std::cout << (key == ACK ? "ack" : "nack") << std::endl;
             lastSignal = 0;
           }
           else
@@ -237,7 +241,7 @@ void listen()
     if (key == 0)
     {
       silentBlocks++;
-      if (silentBlocks >= 3)
+      if (silentBlocks >= 1)
       {
         printedKey = 0;
       }
@@ -266,14 +270,14 @@ void speak()
     if (messagestatetus == 1)
     {
       // ack
-      s.talk({'A','A'});
+      s.talk({ACK, ACK});
       state = "idle";
       bigState = "listen";
     }
     else
     {
       // nack
-      s.talk({'B','B'});
+      s.talk({NACK, NACK});
       state = "idle";
       bigState = "listen";
     }

@@ -42,6 +42,9 @@
 #include <math.h>
 #include <vector>
 #include "portaudio.h"
+#ifdef _WIN32
+#include <pa_win_wasapi.h>
+#endif
 
 #define TONE_MS       (80)   // hvor længe hver DTMF-tone spiller (var 500)
 #define SAMPLE_RATE   (48000)
@@ -90,6 +93,19 @@ public:
         outputParameters.sampleFormat = paFloat32; /* 32 bit floating point output */
         outputParameters.suggestedLatency = Pa_GetDeviceInfo( outputParameters.device )->defaultLowOutputLatency;
         outputParameters.hostApiSpecificStreamInfo = NULL;
+
+#ifdef _WIN32
+        // Hvis enheden er WASAPI: lad Windows omsætte samplerate/kanaler, hvis højttaleren kører anderledes
+        PaWasapiStreamInfo wasapiInfo = {};
+        if (Pa_GetHostApiInfo(pInfo->hostApi)->type == paWASAPI)
+        {
+            wasapiInfo.size = sizeof(PaWasapiStreamInfo);
+            wasapiInfo.hostApiType = paWASAPI;
+            wasapiInfo.version = 1;
+            wasapiInfo.flags = paWinWasapiAutoConvert;
+            outputParameters.hostApiSpecificStreamInfo = &wasapiInfo;
+        }
+#endif
 
         PaError err = Pa_OpenStream(
             &stream,
@@ -303,7 +319,15 @@ public:
     (){};
     bool talk(std::vector<char> dtmf)
     {
-        if (sine.open(Pa_GetDefaultOutputDevice()))
+        PaDeviceIndex device = Pa_GetDefaultOutputDevice();   // MME (fallback)
+#ifdef _WIN32
+        PaHostApiIndex wasapi = Pa_HostApiTypeIdToHostApiIndex(paWASAPI);
+        if (wasapi >= 0 && Pa_GetHostApiInfo(wasapi)->defaultOutputDevice != paNoDevice)
+        {
+            device = Pa_GetHostApiInfo(wasapi)->defaultOutputDevice;  // WASAPI: ~3 ms i stedet for ~90 ms
+        }
+#endif
+        if (sine.open(device))
             {
 
             // sine.dtmfsender({'1','2','3','4','5','6','7','8','9','0'});
