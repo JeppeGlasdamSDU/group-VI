@@ -28,7 +28,7 @@ const float minRatio = 2.0f;          // vinderen skal være så mange gange st�
 // true  = vent på ack (AA) / nack (BB) fra robotten efter hver kommando
 // false = send alle kommandoer lige efter hinanden uden at vente på svar
 // Skal sættes ens i pc/main.cpp og robot/main.cpp
-const bool useAck = true;
+const bool useAck = false;
 
 // Symboler til ack/nack.
 // Skal være ens i pc/main.cpp og robot/main.cpp
